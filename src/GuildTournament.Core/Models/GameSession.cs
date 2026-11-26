@@ -37,17 +37,23 @@ public class GameSession
         if (IsFinished) throw new InvalidOperationException("Game is finished.");
         do
         {
-            CurrentPlayerIndex = (CurrentPlayerIndex + 1) % Players.Count;
+            AdvanceOneSeat();
             if (!CurrentPlayer.SkipNextTurn) return;
             CurrentPlayer.SkipNextTurn = false;
         } while (true);
+    }
+
+    internal bool AdvanceOneSeat()
+    {
+        CurrentPlayerIndex = (CurrentPlayerIndex + 1) % Players.Count;
+        return CurrentPlayerIndex == 0;
     }
 
     public bool TryFinish()
     {
         if (IsFinished) return true;
         var player = CurrentPlayer;
-        if (player.Position != 60) return false;
+        if (player.Position != BoardFactory.ThroneId) return false;
         int seals = Mode == GameMode.Solo ? player.Seals :
             Players.Where(p => p.TeamId == player.TeamId).Sum(p => p.Seals);
         if (seals < (Mode == GameMode.Solo ? 5 : 6)) return false;
