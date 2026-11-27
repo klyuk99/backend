@@ -32,7 +32,7 @@ public sealed class RoomTests
         {
             RoomAccess host;
             MatchResult result;
-            using (var api = new GameApi(databasePath))
+            await using (var api = new GameApi(databasePath))
             using (var client = api.CreateClient())
             {
                 host = await Create(client, "Team", 1);
@@ -94,7 +94,7 @@ public sealed class RoomTests
                 Assert.Equal(HttpStatusCode.Conflict, rejected.StatusCode);
             }
 
-            using var restarted = new GameApi(databasePath);
+            await using var restarted = new GameApi(databasePath);
             using var restoredClient = Client(restarted, host);
             var restored = await Read<MatchResult>(await restoredClient.GetAsync(Url(host) + "/result"));
             Assert.Equal(result with { Players = restored.Players }, restored);
@@ -102,15 +102,14 @@ public sealed class RoomTests
         }
         finally
         {
-            SqliteConnection.ClearAllPools();
-            File.Delete(databasePath);
+            DeleteTestDatabase(databasePath);
         }
     }
 
     [Fact]
     public async Task SignalRDeliversPrivateQuizStateAndTimeoutOnlyThroughAuthorizedRoom()
     {
-        using var api = new GameApi();
+        await using var api = new GameApi();
         using var guest = api.CreateClient();
         var host = await Create(guest, "Team", 1);
         var url = Url(host);
@@ -180,7 +179,7 @@ public sealed class RoomTests
     [Fact]
     public async Task SoloHasThreeBotsAndLoadsAllDifficultiesFromSqlite()
     {
-        using var api = new GameApi();
+        await using var api = new GameApi();
         using var guest = api.CreateClient();
         var host = await Create(guest, "Solo", null);
         var url = Url(host);
@@ -324,6 +323,13 @@ public sealed class RoomTests
         }
     }
 
+    private static void DeleteTestDatabase(string path)
+    {
+        // SQLite pools keep file handles open after connections are disposed.
+        SqliteConnection.ClearAllPools();
+        File.Delete(path);
+    }
+
     private sealed class GameApi(string? databasePath = null) : WebApplicationFactory<Program>
     {
         public string DatabasePath { get; } = databasePath ?? Path.Combine(Path.GetTempPath(), $"guild-test-{Guid.NewGuid()}.db");
@@ -340,11 +346,11 @@ public sealed class RoomTests
             });
         }
 
-        protected override void Dispose(bool disposing)
+        public override async ValueTask DisposeAsync()
         {
-            base.Dispose(disposing);
-            if (disposing && databasePath is null)
-                File.Delete(DatabasePath);
+            await base.DisposeAsync();
+            if (databasePath is null)
+                DeleteTestDatabase(DatabasePath);
         }
     }
 
