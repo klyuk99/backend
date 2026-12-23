@@ -104,8 +104,8 @@ public sealed class MatchTests
             for (int opponent = 0; opponent < 3; opponent++)
             {
                 Act(match, ActionKind.Roll);
-                if (Act(match, ActionKind.Move, 1).Phase == MatchPhase.Moving)
-                    Act(match, ActionKind.EndMovement);
+                Act(match, ActionKind.Move, 1);
+                while (match.GetView().Phase == MatchPhase.Moving) Act(match, ActionKind.Move, 1);
                 Act(match, ActionKind.ChooseDifficulty, (int)QuizDifficulty.Easy);
                 if (opponent == 1 && mode == GameMode.Team)
                 {
@@ -151,7 +151,7 @@ public sealed class MatchTests
     [Fact]
     public void TrapBypassConsumesOneStepOnFollowingTurn()
     {
-        var match = new GameMatch(GameMode.Solo, SoloSeats, board: BoardWith(CellType.Trap),
+        var match = new GameMatch(GameMode.Solo, SoloSeats.Select(s => s with { Champion = ChampionType.Scientist }), board: BoardWith(CellType.Trap),
             random: new MinimumRandom());
         Act(match, ActionKind.Roll);
         Assert.Equal(MatchPhase.Trap, Act(match, ActionKind.Move, 1).Phase);
@@ -161,7 +161,6 @@ public sealed class MatchTests
             Act(match, ActionKind.Roll);
             Act(match, ActionKind.Move, 1);
             Act(match, ActionKind.BypassTrap);
-            if (match.GetView().Phase == MatchPhase.Moving) Act(match, ActionKind.EndMovement);
             if (match.GetView().Phase == MatchPhase.Duel) Act(match, ActionKind.DeclineDuel);
         }
         var result = Act(match, ActionKind.Roll);
@@ -230,7 +229,7 @@ public sealed class MatchTests
         board.AddCell(new Cell(2, CellType.Normal));
         board.ConnectCells(1, 2);
         board.ConnectCells(-2, 2);
-        var match = new GameMatch(GameMode.Solo, SoloSeats, board: board,
+        var match = new GameMatch(GameMode.Solo, SoloSeats.Select(s => s with { Champion = ChampionType.Scientist }), board: board,
             random: new FixedDrawRandom((int)ItemType.Trap));
         Guid owner = match.GetView().ActivePlayerId;
         Act(match, ActionKind.Roll);
@@ -240,8 +239,7 @@ public sealed class MatchTests
         for (int index = 0; index < 3; index++)
         {
             Act(match, ActionKind.Roll);
-            if (Act(match, ActionKind.Move, 1).Phase == MatchPhase.Moving)
-                Act(match, ActionKind.EndMovement);
+            Act(match, ActionKind.Move, 1);
             Act(match, ActionKind.DeclineDuel);
         }
         Assert.Contains(Act(match, ActionKind.PlaceTrap, 2).Events,
@@ -252,6 +250,38 @@ public sealed class MatchTests
         Act(match, ActionKind.Roll);
         Assert.Equal(MatchPhase.Trap, Act(match, ActionKind.Move, 2).Phase);
         Act(match, ActionKind.BypassTrap);
+    }
+
+    [Fact]
+    public void MovementRequiresAllFourStepsAndRejectsExtraStep()
+    {
+        var board = BoardWith(CellType.Normal);
+        for (int i = 2; i <= 5; i++)
+        {
+            board.AddCell(new Cell(i, CellType.Normal));
+            board.ConnectCells(i - 1, i);
+        }
+        var match = new GameMatch(GameMode.Solo, SoloSeats, board: board, random: new FourRandom());
+        var initial = match.GetView();
+        Assert.Equal(4, Act(match, ActionKind.Roll).StepsLeft);
+        for (int i = 1; i <= 3; i++)
+        {
+            var view = Act(match, ActionKind.Move, i);
+            Assert.Equal(4 - i, view.StepsLeft);
+            Assert.Equal("invalid_action", match.Submit(initial.ActivePlayerId, view.Revision,
+                new(ActionKind.EndMovement)).Error);
+            Assert.Equal(view.Revision, match.GetView().Revision);
+        }
+        var end = Act(match, ActionKind.Move, 4);
+        Assert.Equal(0, end.StepsLeft);
+        Assert.NotEqual(initial.ActivePlayerId, end.ActivePlayerId);
+        Assert.Equal("wrong_player", match.Submit(initial.ActivePlayerId, end.Revision,
+            new(ActionKind.Move, 5)).Error);
+    }
+
+    private sealed class FourRandom : Random
+    {
+        public override int Next(int minValue, int maxValue) => 4;
     }
 
     private sealed class FixedDrawRandom(int draw) : Random

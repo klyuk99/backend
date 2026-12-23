@@ -14,12 +14,9 @@ public sealed partial class GameMatch
             case ActionKind.Roll or ActionKind.AllIn when _phase == MatchPhase.AwaitRoll:
                 Roll(action.Kind == ActionKind.AllIn);
                 return true;
-            case ActionKind.Move when _phase == MatchPhase.Moving &&
+            case ActionKind.Move when _phase == MatchPhase.Moving && _steps > 0 &&
                 action.Value is int cell && Destinations().Contains(cell):
                 MoveTo(cell);
-                return true;
-            case ActionKind.EndMovement when _phase == MatchPhase.Moving && _movedThisTurn:
-                Land();
                 return true;
             case ActionKind.ExchangeScrolls when _phase is MatchPhase.AwaitRoll or MatchPhase.Moving:
                 if (!_resources.ExchangeScrolls(Active)) return false;
@@ -92,7 +89,6 @@ public sealed partial class GameMatch
     private void MoveTo(int cell)
     {
         _history.Step(_session.Board, Active, cell);
-        _movedThisTurn = true;
         _steps--;
         Log(MatchEventKind.Move, cell, _steps);
         var type = _session.Board.GetCell(cell).Type;
@@ -280,7 +276,6 @@ public sealed partial class GameMatch
     {
         _steps = 0;
         _horseUsed = false;
-        _movedThisTurn = false;
         _eventsDrawn = 0;
         _duelOpponent = null;
         do

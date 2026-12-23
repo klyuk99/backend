@@ -23,12 +23,6 @@ public sealed partial class GameMatch
     private MatchAction ChooseBotMove()
     {
         var desired = HasVictorySeals ? CellType.Finish : CellType.Tower;
-        if (_session.Board.GetCell(Active.Position).Type == desired &&
-            _movedThisTurn)
-        {
-            return new(ActionKind.EndMovement);
-        }
-
         if (!_horseUsed && Active.Inventory.Contains(ItemType.Horse)) return new(ActionKind.UseHorse);
         return new MatchAction(ActionKind.Move,
             Destinations().OrderBy(cell => DistanceTo(cell, desired)).First());

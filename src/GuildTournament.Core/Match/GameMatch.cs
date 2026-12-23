@@ -27,7 +27,6 @@ public sealed partial class GameMatch
     private MatchPhase _phase;
     private int _steps;
     private bool _horseUsed;
-    private bool _movedThisTurn;
     private int _eventsDrawn;
     private QuizQuestion? _question;
     private long _questionStarted;
